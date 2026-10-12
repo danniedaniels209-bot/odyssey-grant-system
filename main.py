@@ -81,13 +81,21 @@ def run():
 
     db.init_db()
 
+    sector_label = "(resuming previous run's backlog only)"
+    queries_count = 0
+    total_results = 0
+    run_status = "ok"
+
     already_pending = db.count_pending()
     if already_pending:
         log.info("Resuming %d item(s) left over from a previous run before starting today's sweep.", already_pending)
     drained = process_pending_queue(today_iso)
+    if not drained:
+        run_status = "rate_limited"
 
     if drained:
         sector = SECTOR_ROTATION[weekday]
+        sector_label = sector["label"]
         log.info("Today (%s, %s): sector focus = %s", weekday, today_iso, sector["label"])
 
         try:
@@ -99,10 +107,11 @@ def run():
                 f"queries, so no new sweep ran. Will retry automatically on the next run."
             )
             queries = []
+            run_status = "rate_limited"
 
-        log.info("Generated %d queries", len(queries))
+        queries_count = len(queries)
+        log.info("Generated %d queries", queries_count)
 
-        total_results = 0
         queries_with_zero_results = 0
 
         for i, query in enumerate(queries, 1):
@@ -119,6 +128,7 @@ def run():
                 db.enqueue_pending(result.url, result.title, result.snippet, result.content, result.source, query, today_iso)
 
         if queries and total_results == 0:
+            run_status = "zero_results"
             email_report.send_alert(
                 f"The grant search run on {today_iso} ({weekday}, sector: {sector['label']}) "
                 f"returned ZERO search results across all {len(queries)} queries. This almost "
@@ -141,14 +151,24 @@ def run():
 
     if grants_for_report:
         if email_sent:
-            db.delete_grants([g["id"] for g in grants_for_report])
-            log.info("Deleted %d grant(s) from storage after a successful email send.", len(grants_for_report))
+            db.archive_and_delete_grants(grants_for_report, today_iso)
+            log.info(
+                "Archived %d grant(s) to report_history (for the dashboard) and cleared them from the mailbox.",
+                len(grants_for_report),
+            )
         else:
+            run_status = "email_failed"
             log.warning(
                 "Email send failed — keeping %d grant(s) in storage so they're retried on the next run.",
                 len(grants_for_report),
             )
 
+    db.log_run(
+        run_date=today_iso, weekday=weekday, sector_label=sector_label,
+        queries_run=queries_count, total_results=total_results,
+        new_grants_found=len(grants_for_report), email_sent=email_sent,
+        status=run_status, created_at=today.isoformat(),
+    )
     log.info("Report dispatch complete.")
 
 
@@ -157,8 +177,18 @@ if __name__ == "__main__":
         run()
     except Exception as e:
         log.exception("Run crashed")
+        today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         try:
             email_report.send_alert(f"The grant search run crashed with an error:\n\n{e}")
         except Exception:
             log.exception("Also failed to send the crash alert email")
+        try:
+            db.log_run(
+                run_date=today_iso, weekday=datetime.now(timezone.utc).strftime("%A"),
+                sector_label="(crashed)", queries_run=0, total_results=0,
+                new_grants_found=0, email_sent=False, status="crashed",
+                created_at=datetime.now(timezone.utc).isoformat(),
+            )
+        except Exception:
+            log.exception("Also failed to log the crash to run_log")
         raise

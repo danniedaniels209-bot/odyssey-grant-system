@@ -58,6 +58,47 @@ CREATE TABLE IF NOT EXISTS pending_results (
     queued_at TEXT NOT NULL,
     attempts INTEGER DEFAULT 0
 );
+
+-- Permanent, read-only record of every grant that has actually been
+-- emailed out, kept only so the public dashboard has something to show.
+-- A grant lands here at the same moment it's deleted from the `grants`
+-- mailbox, so this table never blocks or duplicates the working pipeline.
+CREATE TABLE IF NOT EXISTS report_history (
+    id SERIAL PRIMARY KEY,
+    url TEXT,
+    funder TEXT,
+    funder_type TEXT,
+    grant_name TEXT,
+    amount TEXT,
+    currency TEXT,
+    deadline TEXT,
+    eligibility TEXT,
+    geography TEXT,
+    focus_areas TEXT,
+    application_url TEXT,
+    how_to_apply TEXT,
+    enquiry_contact TEXT,
+    fit_score INTEGER,
+    category TEXT,
+    fit_reason TEXT,
+    red_flag BOOLEAN DEFAULT FALSE,
+    sent_at TEXT NOT NULL
+);
+
+-- One row per run, for the dashboard's status section (last run time,
+-- whether it's healthy) — independent of whether any grants were found.
+CREATE TABLE IF NOT EXISTS run_log (
+    id SERIAL PRIMARY KEY,
+    run_date TEXT NOT NULL,
+    weekday TEXT,
+    sector_label TEXT,
+    queries_run INTEGER,
+    total_results INTEGER,
+    new_grants_found INTEGER,
+    email_sent BOOLEAN,
+    status TEXT,
+    created_at TEXT NOT NULL
+);
 """
 
 
@@ -167,10 +208,49 @@ def get_all_grants() -> list[dict]:
         return conn.execute("SELECT * FROM grants ORDER BY fit_score DESC").fetchall()
 
 
-def delete_grants(ids: list[int]):
-    """Call once a report containing these grants has actually been sent —
-    storage only needs to hold a grant until it's been emailed out."""
-    if not ids:
+def archive_and_delete_grants(grants: list[dict], sent_at: str):
+    """Call once a report containing these grants has actually been sent.
+    Copies each into the permanent (dashboard-facing) report_history table,
+    then removes it from the grants mailbox in the same transaction."""
+    if not grants:
         return
     with _connect() as conn:
-        conn.execute("DELETE FROM grants WHERE id = ANY(%s)", (ids,))
+        for g in grants:
+            conn.execute(
+                """INSERT INTO report_history
+                (url, funder, funder_type, grant_name, amount, currency, deadline,
+                 eligibility, geography, focus_areas, application_url, how_to_apply,
+                 enquiry_contact, fit_score, category, fit_reason, red_flag, sent_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (
+                    g.get("url"), g.get("funder"), g.get("funder_type"), g.get("grant_name"),
+                    g.get("amount"), g.get("currency"), g.get("deadline"), g.get("eligibility"),
+                    g.get("geography"), g.get("focus_areas"), g.get("application_url"),
+                    g.get("how_to_apply"), g.get("enquiry_contact"), g.get("fit_score"),
+                    g.get("category"), g.get("fit_reason"), bool(g.get("red_flag")), sent_at,
+                ),
+            )
+        conn.execute("DELETE FROM grants WHERE id = ANY(%s)", ([g["id"] for g in grants],))
+
+
+def get_recent_history(limit: int = 200) -> list[dict]:
+    with _connect() as conn:
+        return conn.execute(
+            "SELECT * FROM report_history ORDER BY sent_at DESC, fit_score DESC LIMIT %s", (limit,)
+        ).fetchall()
+
+
+def log_run(run_date: str, weekday: str, sector_label: str, queries_run: int, total_results: int,
+            new_grants_found: int, email_sent: bool, status: str, created_at: str):
+    with _connect() as conn:
+        conn.execute(
+            """INSERT INTO run_log
+            (run_date, weekday, sector_label, queries_run, total_results, new_grants_found, email_sent, status, created_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+            (run_date, weekday, sector_label, queries_run, total_results, new_grants_found, email_sent, status, created_at),
+        )
+
+
+def get_recent_runs(limit: int = 30) -> list[dict]:
+    with _connect() as conn:
+        return conn.execute("SELECT * FROM run_log ORDER BY created_at DESC LIMIT %s", (limit,)).fetchall()
