@@ -133,14 +133,22 @@ def run():
 
         process_pending_queue(today_iso)
 
-    unreported = db.get_unreported_grants()
-    grants_for_report = [dict(row) for row in unreported]
+    grants_for_report = [dict(row) for row in db.get_all_grants()]
 
     wa_link = whatsapp_report.build_wa_link(grants_for_report)
-    email_report.send_report(grants_for_report, wa_link)
+    email_sent = email_report.send_report(grants_for_report, wa_link)
     whatsapp_report.send_report(grants_for_report)
 
-    db.mark_reported([g["id"] for g in grants_for_report])
+    if grants_for_report:
+        if email_sent:
+            db.delete_grants([g["id"] for g in grants_for_report])
+            log.info("Deleted %d grant(s) from storage after a successful email send.", len(grants_for_report))
+        else:
+            log.warning(
+                "Email send failed — keeping %d grant(s) in storage so they're retried on the next run.",
+                len(grants_for_report),
+            )
+
     log.info("Report dispatch complete.")
 
 

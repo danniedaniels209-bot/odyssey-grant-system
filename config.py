@@ -33,7 +33,12 @@ TWILIO_AUTH_TOKEN = _env("TWILIO_AUTH_TOKEN")
 TWILIO_WHATSAPP_FROM = _env("TWILIO_WHATSAPP_FROM", "whatsapp:+14155238886")
 
 MAX_QUERIES_PER_RUN = int(_env("MAX_QUERIES_PER_RUN", "28"))
-DATABASE_PATH = _env("DATABASE_PATH", "./data/grants.db")
+
+# Render Cron Jobs have no persistent disk — a fresh container spins up for
+# every run — so storage must be a real database, not a local SQLite file.
+# Point this at a Postgres instance (Render's free tier works fine); its
+# Internal Database URL is what Render gives you when you create one.
+DATABASE_URL = _env("DATABASE_URL")
 
 
 def validate():
@@ -46,6 +51,8 @@ def validate():
         missing.append("REPORT_EMAIL")
     if not RESEND_API_KEY and not (GMAIL_ADDRESS and GMAIL_APP_PASSWORD):
         missing.append("RESEND_API_KEY (or GMAIL_ADDRESS + GMAIL_APP_PASSWORD)")
+    if not DATABASE_URL:
+        missing.append("DATABASE_URL (a Postgres connection string)")
     if missing:
         raise RuntimeError(
             "Missing required configuration in .env: " + ", ".join(missing)

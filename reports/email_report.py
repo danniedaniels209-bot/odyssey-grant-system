@@ -68,20 +68,23 @@ def build_html(grants: list, wa_link: str | None = None) -> str:
     """
 
 
-def send_report(grants: list, wa_link: str | None = None):
+def send_report(grants: list, wa_link: str | None = None) -> bool:
+    """Returns True only on confirmed successful delivery — callers use this
+    to decide whether it's safe to delete the grants from storage."""
     if not grants:
         log.info("No new grants — skipping email (nothing to report).")
-        return
+        return True
 
     html = build_html(grants, wa_link)
     subject = f"Odyssey Grant Report — {len(grants)} new opportunities"
 
     if config.RESEND_API_KEY:
-        _send_via_resend(subject, html)
+        return _send_via_resend(subject, html)
     elif config.GMAIL_ADDRESS and config.GMAIL_APP_PASSWORD:
-        _send_via_gmail(subject, html)
+        return _send_via_gmail(subject, html)
     else:
         log.error("No email sending method configured; report not sent.")
+        return False
 
 
 def send_alert(message: str):
@@ -103,7 +106,7 @@ def send_alert(message: str):
         log.error("No email sending method configured; alert not sent: %s", message)
 
 
-def _send_via_resend(subject: str, html: str):
+def _send_via_resend(subject: str, html: str) -> bool:
     resp = httpx.post(
         "https://api.resend.com/emails",
         headers={"Authorization": f"Bearer {config.RESEND_API_KEY}"},
@@ -117,17 +120,23 @@ def _send_via_resend(subject: str, html: str):
     )
     if resp.status_code >= 400:
         log.error("Resend send failed: %s %s", resp.status_code, resp.text)
-    else:
-        log.info("Report sent via Resend to %s", config.REPORT_EMAIL)
+        return False
+    log.info("Report sent via Resend to %s", config.REPORT_EMAIL)
+    return True
 
 
-def _send_via_gmail(subject: str, html: str):
+def _send_via_gmail(subject: str, html: str) -> bool:
     msg = MIMEText(html, "html")
     msg["Subject"] = subject
     msg["From"] = config.GMAIL_ADDRESS
     msg["To"] = config.REPORT_EMAIL
 
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-        server.login(config.GMAIL_ADDRESS, config.GMAIL_APP_PASSWORD)
-        server.sendmail(config.GMAIL_ADDRESS, [config.REPORT_EMAIL], msg.as_string())
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+            server.login(config.GMAIL_ADDRESS, config.GMAIL_APP_PASSWORD)
+            server.sendmail(config.GMAIL_ADDRESS, [config.REPORT_EMAIL], msg.as_string())
+    except Exception as e:
+        log.error("Gmail send failed: %s", e)
+        return False
     log.info("Report sent via Gmail SMTP to %s", config.REPORT_EMAIL)
+    return True
