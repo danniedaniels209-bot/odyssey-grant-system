@@ -1,0 +1,42 @@
+# Render.com Blueprint — daily cron job.
+# Deploy: push this repo to GitHub, then "New +" -> "Blueprint" on Render,
+# point it at the repo. Set the secret env vars (marked sync: false) in the
+# Render dashboard after the first deploy — do not commit real keys here.
+services:
+  - type: cron
+    name: odyssey-grant-cron
+    runtime: python
+    schedule: "0 5 * * *" # 05:00 UTC = 06:00 WAT, daily
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    envVars:
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: NVIDIA_MODEL
+        value: nvidia/nemotron-3.5-lightning-30b-a3b
+      - key: TAVILY_API_KEYS
+        sync: false
+      - key: BRAVE_API_KEY
+        sync: false
+      - key: REPORT_EMAIL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        sync: false
+      - key: GMAIL_ADDRESS
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false
+      - key: WHATSAPP_NUMBER
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_WHATSAPP_FROM
+        value: "whatsapp:+14155238886"
+      - key: MAX_QUERIES_PER_RUN
+        value: "28"
+      - key: DATABASE_PATH
+        value: ./data/grants.db

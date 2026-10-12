@@ -1,0 +1,133 @@
+import logging
+import smtplib
+from email.mime.text import MIMEText
+
+import httpx
+
+import config
+
+log = logging.getLogger("reports.email")
+
+CATEGORY_EMOJI = {
+    "Perfect Fit": "🔴",
+    "Good Fit": "🟠",
+    "Worth a Look": "🟡",
+    "Poor Fit": "⚪",
+}
+
+
+def build_html(grants: list, wa_link: str | None = None) -> str:
+    perfect = [g for g in grants if g["category"] == "Perfect Fit"]
+    good = [g for g in grants if g["category"] == "Good Fit"]
+    worth_a_look = [g for g in grants if g["category"] == "Worth a Look"]
+
+    rows = []
+    for g in grants:
+        if g["red_flag"]:
+            continue
+        emoji = CATEGORY_EMOJI.get(g["category"], "⚪")
+        rows.append(
+            f"""
+            <tr style="border-bottom:1px solid #E8DDD0;">
+              <td style="padding:10px;">{emoji} <strong>{g['category'] or ''}</strong> ({g['fit_score']})</td>
+              <td style="padding:10px;">{g['funder'] or ''}<br><span style="color:#777">{g['grant_name'] or ''}</span></td>
+              <td style="padding:10px;">{g['amount'] or '—'} {g['currency'] or ''}</td>
+              <td style="padding:10px;">{g['deadline'] or '—'}</td>
+              <td style="padding:10px;">{g['enquiry_contact'] or '—'}</td>
+              <td style="padding:10px;"><a href="{g['application_url']}" style="color:#F26522;">Apply</a></td>
+            </tr>
+            """
+        )
+
+    summary = (
+        f"{len(grants)} new grants found today — "
+        f"{len(perfect)} perfect match{'es' if len(perfect) != 1 else ''}, "
+        f"{len(good)} good fit{'s' if len(good) != 1 else ''}, "
+        f"{len(worth_a_look)} worth a look."
+    )
+
+    return f"""
+    <html><body style="font-family:Nunito,Arial,sans-serif;background:#FDF8F3;padding:20px;">
+      <h2 style="color:#1A1A2E;">Odyssey Grant Intelligence — Daily Report</h2>
+      <p style="color:#1A1A2E;">{summary}</p>
+      {f'<p><a href="{wa_link}" style="background:#25D366;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;display:inline-block;">Forward to WhatsApp</a></p>' if wa_link else ''}
+      <table style="width:100%;border-collapse:collapse;background:#fff;">
+        <thead>
+          <tr style="background:#FFF1E9;text-align:left;">
+            <th style="padding:10px;">Fit</th>
+            <th style="padding:10px;">Funder / Grant</th>
+            <th style="padding:10px;">Amount</th>
+            <th style="padding:10px;">Deadline</th>
+            <th style="padding:10px;">Enquiries</th>
+            <th style="padding:10px;">Link</th>
+          </tr>
+        </thead>
+        <tbody>{''.join(rows) if rows else '<tr><td style="padding:10px;">No new grants today.</td></tr>'}</tbody>
+      </table>
+    </body></html>
+    """
+
+
+def send_report(grants: list, wa_link: str | None = None):
+    if not grants:
+        log.info("No new grants — skipping email (nothing to report).")
+        return
+
+    html = build_html(grants, wa_link)
+    subject = f"Odyssey Grant Report — {len(grants)} new opportunities"
+
+    if config.RESEND_API_KEY:
+        _send_via_resend(subject, html)
+    elif config.GMAIL_ADDRESS and config.GMAIL_APP_PASSWORD:
+        _send_via_gmail(subject, html)
+    else:
+        log.error("No email sending method configured; report not sent.")
+
+
+def send_alert(message: str):
+    """Distinct from the normal digest — fires when the run itself broke
+    (search provider down, NVIDIA key invalid, etc.) so a quiet day never
+    gets confused with a broken system."""
+    subject = "⚠️ Odyssey Grant System Alert"
+    html = f"""
+    <html><body style="font-family:Nunito,Arial,sans-serif;background:#FDF8F3;padding:20px;">
+      <h2 style="color:#F26522;">Odyssey Grant Intelligence — System Alert</h2>
+      <p style="color:#1A1A2E;white-space:pre-wrap;">{message}</p>
+    </body></html>
+    """
+    if config.RESEND_API_KEY:
+        _send_via_resend(subject, html)
+    elif config.GMAIL_ADDRESS and config.GMAIL_APP_PASSWORD:
+        _send_via_gmail(subject, html)
+    else:
+        log.error("No email sending method configured; alert not sent: %s", message)
+
+
+def _send_via_resend(subject: str, html: str):
+    resp = httpx.post(
+        "https://api.resend.com/emails",
+        headers={"Authorization": f"Bearer {config.RESEND_API_KEY}"},
+        json={
+            "from": config.RESEND_FROM_EMAIL or "grants@resend.dev",
+            "to": [config.REPORT_EMAIL],
+            "subject": subject,
+            "html": html,
+        },
+        timeout=20,
+    )
+    if resp.status_code >= 400:
+        log.error("Resend send failed: %s %s", resp.status_code, resp.text)
+    else:
+        log.info("Report sent via Resend to %s", config.REPORT_EMAIL)
+
+
+def _send_via_gmail(subject: str, html: str):
+    msg = MIMEText(html, "html")
+    msg["Subject"] = subject
+    msg["From"] = config.GMAIL_ADDRESS
+    msg["To"] = config.REPORT_EMAIL
+
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+        server.login(config.GMAIL_ADDRESS, config.GMAIL_APP_PASSWORD)
+        server.sendmail(config.GMAIL_ADDRESS, [config.REPORT_EMAIL], msg.as_string())
+    log.info("Report sent via Gmail SMTP to %s", config.REPORT_EMAIL)
