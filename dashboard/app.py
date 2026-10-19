@@ -55,19 +55,20 @@ PAGE = """<!doctype html>
 <div class="wrap">
   <div class="eyebrow">Odyssey Educational Foundation</div>
   <h1>Grant Intelligence</h1>
-  <p class="sub">Automated daily search across banks, embassies, foundations, and corporate CSR programs worldwide.</p>
+  <p class="sub">Automated daily search for grants AND awards across banks, embassies, foundations, and corporate CSR programs worldwide — pre-filtered for Nigeria/Africa eligibility.</p>
   <span class="status {{ 'ok' if status_ok else 'warn' }}">
     {{ 'Last run: ' + last_run_display if last_run_display else 'No runs yet' }}
   </span>
 
   <table>
     <thead>
-      <tr><th>Fit</th><th>Funder / Grant</th><th>Amount</th><th>Deadline</th><th>Enquiries</th><th>Sent</th><th>Link</th></tr>
+      <tr><th>Fit</th><th>Type</th><th>Funder / Grant</th><th>Amount</th><th>Deadline</th><th>Enquiries</th><th>Sent</th><th>Link</th></tr>
     </thead>
     <tbody>
     {% for g in history %}
       <tr>
         <td data-label="Fit">{{ category_emoji.get(g.category, '') }} {{ g.category or '' }} ({{ g.fit_score }})</td>
+        <td data-label="Type">{{ '🏆 Award' if g.opportunity_type == 'award' else '💰 Grant' }}</td>
         <td data-label="Funder / Grant">{{ g.funder or '' }}<br><span style="color:#777">{{ g.grant_name or '' }}</span></td>
         <td data-label="Amount">{{ g.amount or '—' }} {{ g.currency or '' }}</td>
         <td data-label="Deadline">{{ g.deadline or '—' }}</td>
@@ -76,7 +77,7 @@ PAGE = """<!doctype html>
         <td data-label="Link"><a href="{{ g.application_url }}" target="_blank" rel="noopener">Apply</a></td>
       </tr>
     {% else %}
-      <tr><td class="empty" colspan="7">No grants reported yet. The daily sweep runs automatically every morning — check back soon, or see the latest email report.</td></tr>
+      <tr><td class="empty" colspan="8">No grants or awards reported yet. The daily sweep runs automatically every morning — check back soon, or see the latest email report.</td></tr>
     {% endfor %}
     </tbody>
   </table>

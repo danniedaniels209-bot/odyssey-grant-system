@@ -3,6 +3,8 @@ OEF_PROFILE = {
     "type": "registered non-governmental, not-for-profit organisation",
     "founded": 2013,
     "location": "Abuja, Nigeria (Gwarinpa, FCT)",
+    "country": "Nigeria",
+    "region": "West Africa / Africa",
     "geography_served": ["Nigeria (FCT/Abuja primary)", "Bayelsa state", "Ekiti state", "Africa (regional programs via Technovation)"],
     "mission": "Promote STEM education and application to catalyze industrialization, R&D, and co-creating with nature in the African region.",
     "focus_areas": [
@@ -25,9 +27,16 @@ OEF_PROFILE = {
         "Abuja City Shapers", "FCT SWE", "American Spaces Abuja",
     ],
     "grant_size_band": "micro to mid (assume $1,000-$100,000 unless told otherwise)",
+    "eligibility_notes": (
+        "Registered non-governmental, not-for-profit organisation based in Abuja, "
+        "Nigeria, operating since 2013. No public CAC/registration number is published "
+        "on its own site, but it describes itself as formally registered and already "
+        "partners with government agencies (NITDA, UBEB), an embassy (US Embassy "
+        "Abuja), and UN bodies (UNESCO), which typically require verified NGO status."
+    ),
     "red_flags_to_check": [
         "Funder/grant not real or unverifiable",
-        "Geography excludes Nigeria/Africa",
+        "Geography/eligibility explicitly excludes Nigeria and does not include Africa/worldwide",
         "Deadline already passed",
         "Requires payment to apply (advance-fee scam pattern)",
         "Individual-only (not open to organizations/NGOs)",

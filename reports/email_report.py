@@ -17,19 +17,22 @@ CATEGORY_EMOJI = {
 
 
 def build_html(grants: list, wa_link: str | None = None) -> str:
-    perfect = [g for g in grants if g["category"] == "Perfect Fit"]
-    good = [g for g in grants if g["category"] == "Good Fit"]
-    worth_a_look = [g for g in grants if g["category"] == "Worth a Look"]
+    eligible = [g for g in grants if not g["red_flag"]]
+    ineligible = [g for g in grants if g["red_flag"]]
+    perfect = [g for g in eligible if g["category"] == "Perfect Fit"]
+    good = [g for g in eligible if g["category"] == "Good Fit"]
+    worth_a_look = [g for g in eligible if g["category"] == "Worth a Look"]
+    grants_count = len([g for g in eligible if g.get("opportunity_type") == "award"])
 
     rows = []
-    for g in grants:
-        if g["red_flag"]:
-            continue
+    for g in eligible:
         emoji = CATEGORY_EMOJI.get(g["category"], "⚪")
+        type_badge = "🏆 Award" if g.get("opportunity_type") == "award" else "💰 Grant"
         rows.append(
             f"""
             <tr style="border-bottom:1px solid #E8DDD0;">
               <td style="padding:10px;">{emoji} <strong>{g['category'] or ''}</strong> ({g['fit_score']})</td>
+              <td style="padding:10px;">{type_badge}</td>
               <td style="padding:10px;">{g['funder'] or ''}<br><span style="color:#777">{g['grant_name'] or ''}</span></td>
               <td style="padding:10px;">{g['amount'] or '—'} {g['currency'] or ''}</td>
               <td style="padding:10px;">{g['deadline'] or '—'}</td>
@@ -40,21 +43,29 @@ def build_html(grants: list, wa_link: str | None = None) -> str:
         )
 
     summary = (
-        f"{len(grants)} new grants found today — "
+        f"{len(eligible)} new opportunit{'y' if len(eligible) == 1 else 'ies'} found today — "
         f"{len(perfect)} perfect match{'es' if len(perfect) != 1 else ''}, "
         f"{len(good)} good fit{'s' if len(good) != 1 else ''}, "
         f"{len(worth_a_look)} worth a look."
+    )
+    eligibility_note = (
+        f"<p style='color:#999;font-size:13px;'>{len(ineligible)} other result"
+        f"{'s were' if len(ineligible) != 1 else ' was'} found but automatically filtered out "
+        f"— not open to Nigeria/Africa, looked unverifiable, or had another red flag.</p>"
+        if ineligible else ""
     )
 
     return f"""
     <html><body style="font-family:Nunito,Arial,sans-serif;background:#FDF8F3;padding:20px;">
       <h2 style="color:#1A1A2E;">Odyssey Grant Intelligence — Daily Report</h2>
       <p style="color:#1A1A2E;">{summary}</p>
+      {eligibility_note}
       {f'<p><a href="{wa_link}" style="background:#25D366;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;display:inline-block;">Forward to WhatsApp</a></p>' if wa_link else ''}
       <table style="width:100%;border-collapse:collapse;background:#fff;">
         <thead>
           <tr style="background:#FFF1E9;text-align:left;">
             <th style="padding:10px;">Fit</th>
+            <th style="padding:10px;">Type</th>
             <th style="padding:10px;">Funder / Grant</th>
             <th style="padding:10px;">Amount</th>
             <th style="padding:10px;">Deadline</th>
@@ -62,7 +73,7 @@ def build_html(grants: list, wa_link: str | None = None) -> str:
             <th style="padding:10px;">Link</th>
           </tr>
         </thead>
-        <tbody>{''.join(rows) if rows else '<tr><td style="padding:10px;">No new grants today.</td></tr>'}</tbody>
+        <tbody>{''.join(rows) if rows else '<tr><td style="padding:10px;" colspan="7">No eligible new opportunities today.</td></tr>'}</tbody>
       </table>
     </body></html>
     """

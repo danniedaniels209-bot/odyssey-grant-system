@@ -17,11 +17,13 @@ CREATE TABLE IF NOT EXISTS grants (
     url TEXT UNIQUE NOT NULL,
     funder TEXT,
     funder_type TEXT,
+    opportunity_type TEXT,
     grant_name TEXT,
     amount TEXT,
     currency TEXT,
     deadline TEXT,
     eligibility TEXT,
+    eligibility_verdict TEXT,
     geography TEXT,
     focus_areas TEXT,
     application_url TEXT,
@@ -35,6 +37,8 @@ CREATE TABLE IF NOT EXISTS grants (
     source_query TEXT,
     first_seen TEXT NOT NULL
 );
+ALTER TABLE grants ADD COLUMN IF NOT EXISTS opportunity_type TEXT;
+ALTER TABLE grants ADD COLUMN IF NOT EXISTS eligibility_verdict TEXT;
 
 -- Permanent memory of every grant URL ever processed, so the same grant is
 -- never re-surfaced in a later sweep even after its grants row is deleted.
@@ -68,11 +72,13 @@ CREATE TABLE IF NOT EXISTS report_history (
     url TEXT,
     funder TEXT,
     funder_type TEXT,
+    opportunity_type TEXT,
     grant_name TEXT,
     amount TEXT,
     currency TEXT,
     deadline TEXT,
     eligibility TEXT,
+    eligibility_verdict TEXT,
     geography TEXT,
     focus_areas TEXT,
     application_url TEXT,
@@ -84,6 +90,8 @@ CREATE TABLE IF NOT EXISTS report_history (
     red_flag BOOLEAN DEFAULT FALSE,
     sent_at TEXT NOT NULL
 );
+ALTER TABLE report_history ADD COLUMN IF NOT EXISTS opportunity_type TEXT;
+ALTER TABLE report_history ADD COLUMN IF NOT EXISTS eligibility_verdict TEXT;
 
 -- One row per run, for the dashboard's status section (last run time,
 -- whether it's healthy) — independent of whether any grants were found.
@@ -138,21 +146,23 @@ def save_grant(grant: dict, score: dict, source_query: str, today_iso: str):
     with _connect() as conn:
         conn.execute(
             """INSERT INTO grants
-            (url, funder, funder_type, grant_name, amount, currency, deadline,
-             eligibility, geography, focus_areas, application_url, how_to_apply,
+            (url, funder, funder_type, opportunity_type, grant_name, amount, currency, deadline,
+             eligibility, eligibility_verdict, geography, focus_areas, application_url, how_to_apply,
              enquiry_contact, fit_score, category, fit_reason, red_flag,
              red_flag_reason, source_query, first_seen)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (url) DO NOTHING""",
             (
                 grant.get("application_url"),
                 grant.get("funder"),
                 grant.get("funder_type"),
+                grant.get("opportunity_type"),
                 grant.get("grant_name"),
                 grant.get("amount"),
                 grant.get("currency"),
                 grant.get("deadline"),
                 grant.get("eligibility"),
+                score.get("eligibility"),
                 grant.get("geography"),
                 grant.get("focus_areas"),
                 grant.get("application_url"),
@@ -210,24 +220,30 @@ def get_all_grants() -> list[dict]:
 
 def archive_and_delete_grants(grants: list[dict], sent_at: str):
     """Call once a report containing these grants has actually been sent.
-    Copies each into the permanent (dashboard-facing) report_history table,
-    then removes it from the grants mailbox in the same transaction."""
+    Copies each non-red-flagged grant into the permanent (dashboard-facing)
+    report_history table — red-flagged/ineligible ones are never archived
+    or shown publicly, only dedup'd via seen_urls — then clears ALL of them
+    (including red-flagged) from the grants mailbox in the same transaction,
+    since every one here has already been processed either way."""
     if not grants:
         return
     with _connect() as conn:
         for g in grants:
+            if g.get("red_flag"):
+                continue
             conn.execute(
                 """INSERT INTO report_history
-                (url, funder, funder_type, grant_name, amount, currency, deadline,
-                 eligibility, geography, focus_areas, application_url, how_to_apply,
+                (url, funder, funder_type, opportunity_type, grant_name, amount, currency, deadline,
+                 eligibility, eligibility_verdict, geography, focus_areas, application_url, how_to_apply,
                  enquiry_contact, fit_score, category, fit_reason, red_flag, sent_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                 (
-                    g.get("url"), g.get("funder"), g.get("funder_type"), g.get("grant_name"),
-                    g.get("amount"), g.get("currency"), g.get("deadline"), g.get("eligibility"),
-                    g.get("geography"), g.get("focus_areas"), g.get("application_url"),
-                    g.get("how_to_apply"), g.get("enquiry_contact"), g.get("fit_score"),
-                    g.get("category"), g.get("fit_reason"), bool(g.get("red_flag")), sent_at,
+                    g.get("url"), g.get("funder"), g.get("funder_type"), g.get("opportunity_type"),
+                    g.get("grant_name"), g.get("amount"), g.get("currency"), g.get("deadline"),
+                    g.get("eligibility"), g.get("eligibility_verdict"), g.get("geography"),
+                    g.get("focus_areas"), g.get("application_url"), g.get("how_to_apply"),
+                    g.get("enquiry_contact"), g.get("fit_score"), g.get("category"),
+                    g.get("fit_reason"), bool(g.get("red_flag")), sent_at,
                 ),
             )
         conn.execute("DELETE FROM grants WHERE id = ANY(%s)", ([g["id"] for g in grants],))
