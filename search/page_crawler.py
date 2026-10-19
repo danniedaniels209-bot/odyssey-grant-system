@@ -97,32 +97,41 @@ def _find_relevant_links(html_bytes: bytes, base_url: str, limit: int) -> list[s
     return candidates
 
 
-def crawl(url: str, max_links: int = 3) -> dict:
+def crawl(url: str, max_links: int = 6, max_depth: int = 2, max_pages: int = 10) -> dict:
     """
-    Fetch a search result's landing page in full (HTML or PDF), follow up to
-    `max_links` on-site apply/eligibility/contact/enquiry links (including
-    guideline PDFs), and return the combined text plus any enquiry emails
-    found along the way.
+    Deep-crawl a search result for free using our own httpx+BeautifulSoup,
+    rather than leaning on Tavily for breadth. Fetches the landing page,
+    then follows on-site apply/eligibility/contact/enquiry links (and
+    guideline PDFs) up to `max_depth` levels deep — e.g. landing page ->
+    "How to Apply" page -> that page's own "Eligibility" link — bounded by
+    `max_pages` total fetches so one result can't run away. Returns the
+    combined text plus any enquiry emails found along the way.
     """
     out = {"full_text": "", "contacts": [], "crawled_urls": []}
+    emails = set()
+    text_chunks = []
+    visited = set()
+    frontier = [(url, 0)]  # (url, depth)
 
-    content = _fetch(url)
-    if not content:
-        return out
+    while frontier and len(visited) < max_pages:
+        current_url, depth = frontier.pop(0)
+        if current_url in visited:
+            continue
+        visited.add(current_url)
 
-    out["crawled_urls"].append(url)
-    text_chunks = [_page_text(url, content)]
-    emails = set(EMAIL_RE.findall(content.decode("utf-8", errors="ignore")))
+        content = _fetch(current_url)
+        if not content:
+            continue
 
-    if not _is_pdf(url, content):
-        for link in _find_relevant_links(content, url, limit=max_links):
-            sub_content = _fetch(link)
-            if not sub_content:
-                continue
-            out["crawled_urls"].append(link)
-            text_chunks.append(_page_text(link, sub_content))
-            emails.update(EMAIL_RE.findall(sub_content.decode("utf-8", errors="ignore")))
+        out["crawled_urls"].append(current_url)
+        text_chunks.append(_page_text(current_url, content))
+        emails.update(EMAIL_RE.findall(content.decode("utf-8", errors="ignore")))
 
-    out["full_text"] = "\n\n".join(text_chunks)[:10000]
+        if depth < max_depth and not _is_pdf(current_url, content):
+            for link in _find_relevant_links(content, current_url, limit=max_links):
+                if link not in visited and len(visited) + len(frontier) < max_pages:
+                    frontier.append((link, depth + 1))
+
+    out["full_text"] = "\n\n".join(text_chunks)[:16000]
     out["contacts"] = sorted(emails)
     return out

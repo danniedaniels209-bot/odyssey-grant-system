@@ -13,7 +13,7 @@ TAVILY_URL = "https://api.tavily.com/search"
 QUOTA_STATUS_CODES = {429, 432, 433}
 
 
-def search_rotating(query: str, keys: list[str], max_results: int = 5) -> list[SearchResult]:
+def search_rotating(query: str, keys: list[str], max_results: int = 4) -> list[SearchResult]:
     """Try each key in order; on a quota/rate-limit response, move to the
     next key instead of failing the whole run."""
     last_error = None
@@ -42,7 +42,7 @@ def _post(payload: dict) -> httpx.Response:
     return resp
 
 
-def search(query: str, api_key: str, max_results: int = 8) -> list[SearchResult]:
+def search(query: str, api_key: str, max_results: int = 4) -> list[SearchResult]:
     resp = _post(
         {
             "api_key": api_key,

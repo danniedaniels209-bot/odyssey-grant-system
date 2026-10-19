@@ -14,7 +14,7 @@ def _get(params: dict, headers: dict) -> httpx.Response:
     return resp
 
 
-def search(query: str, api_key: str, max_results: int = 8) -> list[SearchResult]:
+def search(query: str, api_key: str, max_results: int = 4) -> list[SearchResult]:
     resp = _get(
         {"q": query, "count": max_results},
         {"Accept": "application/json", "X-Subscription-Token": api_key},
