@@ -336,4 +336,9 @@ OPEN_NET_QUERIES = [
     "call for proposals nonprofit education women 2026",
     "corporate social responsibility grant youth skills Nigeria",
     "funding opportunity girls in STEM Africa 2026",
+    "STEM education award application open Nigeria Africa 2026",
+    "youth innovation prize competition open to Nigeria 2026",
+    "teacher training fellowship application Africa 2026",
+    "call for nominations education award Africa 2026",
+    "women in STEM award application open 2026",
 ]

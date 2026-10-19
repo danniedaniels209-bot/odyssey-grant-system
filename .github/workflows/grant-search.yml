@@ -1,8 +1,8 @@
-name: Daily Grant Search
+name: Grant Search (every 2 days)
 
 on:
   schedule:
-    - cron: "0 5 * * *" # 05:00 UTC = 06:00 WAT, daily
+    - cron: "0 5 */2 * *" # 05:00 UTC = 06:00 WAT, every 2 days -- deeper sweep, same monthly Tavily budget
   workflow_dispatch: {} # lets us trigger a manual test run from the Actions tab
 
 jobs:
