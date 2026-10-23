@@ -45,7 +45,15 @@ restriction or soften it.
 For enquiry_contact, pick the single best email/phone for questions about this specific
 opportunity if one appears in the content or in the candidate contacts list given to
 you — prefer a grants/programs-specific address over a generic info@ address if both
-exist."""
+exist.
+
+IMPORTANT — ground every field ONLY in the Content text given below. Do not fill in a
+deadline, amount, or cycle detail from what you remember about this funder's typical/past
+programs — funders change these every year, and your training data may be out of date.
+If the Content doesn't explicitly state a detail, use null for it. If the Content itself
+describes a program that has already closed or concluded (past winners announced,
+"applications closed", a deadline year clearly before today), still extract it faithfully
+(don't invent a future date) — the scoring step will filter it out as stale."""
 
 
 def extract_grant(result: SearchResult, crawled: dict | None = None) -> dict | None:

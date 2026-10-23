@@ -1,9 +1,24 @@
 import logging
+import re
 
 from llm.client import chat_json
 from profile import OEF_PROFILE
 
 log = logging.getLogger("llm.scoring")
+
+YEAR_RE = re.compile(r"20\d{2}")
+
+
+def _deadline_is_stale(deadline: str | None, today_iso: str) -> bool:
+    """Deterministic backstop: if the deadline text names a year strictly
+    before today's, it's from a past cycle no matter what the LLM concluded —
+    this doesn't depend on the model reasoning about dates correctly."""
+    if not deadline:
+        return False
+    years = [int(y) for y in YEAR_RE.findall(str(deadline))]
+    if not years:
+        return False
+    return max(years) < int(today_iso[:4])
 
 SYSTEM_PROMPT = """You score how well a grant OR award opportunity fits a specific
 nonprofit's profile, with country eligibility as the first and most important check —
@@ -47,7 +62,7 @@ def score_grant(grant: dict, today_iso: str) -> dict:
 
     data = chat_json(SYSTEM_PROMPT, user_prompt, temperature=0.1)
     if not isinstance(data, dict):
-        return {
+        data = {
             "fit_score": 0,
             "category": "Worth a Look",
             "reason": "Scoring failed; needs manual review.",
@@ -55,4 +70,12 @@ def score_grant(grant: dict, today_iso: str) -> dict:
             "red_flag": False,
             "red_flag_reason": None,
         }
+
+    if _deadline_is_stale(grant.get("deadline"), today_iso):
+        data["red_flag"] = True
+        data["red_flag_reason"] = (
+            f"Deadline ({grant.get('deadline')}) names a past year relative to today "
+            f"({today_iso}) — this is an old/closed cycle."
+        )
+
     return data

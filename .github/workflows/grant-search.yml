@@ -1,8 +1,8 @@
-name: Grant Search (every 2 days)
+name: Grant Search (weekly)
 
 on:
   schedule:
-    - cron: "0 5 */2 * *" # 05:00 UTC = 06:00 WAT, every 2 days -- deeper sweep, same monthly Tavily budget
+    - cron: "0 5 * * 0" # 05:00 UTC = 06:00 WAT, every Sunday -- cut from every-2-days to stay inside free GitHub Actions minutes
   workflow_dispatch: {} # lets us trigger a manual test run from the Actions tab
 
 jobs:
